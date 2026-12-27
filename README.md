@@ -1,9 +1,10 @@
 # tapo-tomqtt
 
-Reads **TP-Link Tapo** smart plugs (focused on the **P110**) directly over the
+Reads **TP-Link Tapo** smart plugs (focused on the **P110**) and the sensors
+behind a Tapo **hub** (H100/H200: temperature, door, motion...) directly over the
 local network via [python-kasa](https://github.com/python-kasa/python-kasa) and
 publishes their data to an **MQTT** broker. Nothing goes to the internet —
-communication is direct with the plug.
+communication is direct with the device.
 
 Besides the documented values (energy, signal, LED, etc.) it also retrieves
 **voltage and current** through the undocumented `get_emeter_data` call, which
@@ -44,6 +45,71 @@ Topic: `<topic_prefix>/<name-slug>` — e.g. `tapo/nobreak-internet-p110`
 
 If the plug does not answer `get_emeter_data`, `voltage_v`/`current_a` come back
 as `null` and `power_w` falls back to the documented instantaneous consumption.
+
+## Hub and child devices
+
+Add the **hub's** IP to `devices` like any plug. It is detected automatically
+and everything paired with it is read too - sensors have no IP of their own.
+
+| Topic                               | Content                              |
+|-------------------------------------|--------------------------------------|
+| `<topic_prefix>/<hub-slug>`         | the hub (signal, `children_count`...) |
+| `<topic_prefix>/<hub-slug>/<sensor>`| one message per child device         |
+
+`<sensor>` comes from the name set in the Tapo app, so renaming the sensor there
+changes its topic. Sensors with the same name get the end of their `device_id`
+appended.
+
+Example for a temperature sensor - `tapo/hub/sala`:
+
+```json
+{
+  "timestamp": "2026-12-27T10:15:02-03:00",
+  "name": "Sala",
+  "hub": "Hub",
+  "host": "10.192.100.93",
+  "model": "T315",
+  "device_id": "802E...",
+  "available": true,
+  "temperature_c": 21.4,
+  "humidity_pct": 61,
+  "temperature_warning": false,
+  "humidity_warning": true,
+  "battery_pct": 100,
+  "battery_low": false,
+  "rssi": -56,
+  "signal_level": 3,
+  "report_interval_s": 16
+}
+```
+
+A child payload only has the keys that sensor reports:
+
+| Device                   | Specific keys                                         |
+|--------------------------|-------------------------------------------------------|
+| T310 / T315 temperature  | `temperature_c` (always Celsius), `humidity_pct`, `temperature_warning`, `humidity_warning` |
+| T110 door/window         | `is_open`                                             |
+| T100 motion              | `motion_detected`                                     |
+| T300 water leak          | `water_leak`, `water_alert`                           |
+| S210 / S220 switch       | `state`                                               |
+
+- `battery_pct` is missing on models that only report `battery_low` (e.g. T310).
+- When a sensor is offline, `available` is `false` and the readings are left
+  out, because the hub would only repeat the last known values.
+- Each run is a snapshot: a door opened and closed between two cron runs is not
+  seen.
+
+To see what the hub itself reports for each child (ids redacted, nothing is
+published):
+
+```bash
+./venv/bin/python main.py --raw
+```
+
+**Upgrading an existing install:** run
+`./venv/bin/pip install -U -r requirements.txt`, and if you use Telegraf replace
+its config with the new `docs/telegraf-tapo.conf` - the old one rejects hub and
+sensor messages.
 
 ---
 
@@ -111,7 +177,8 @@ nano config.json
     "client_id": "tapo-tomqtt"
   },
   "devices": [
-    { "name": "Nobreak - Internet - P110", "host": "10.192.100.92" }
+    { "name": "Nobreak - Internet - P110", "host": "10.192.100.92" },
+    { "name": "Hub", "host": "10.192.100.93" }
   ]
 }
 ```
@@ -147,6 +214,7 @@ Since credentials live in `.env`, the crontab stays clean (no password):
 ```bash
 ./venv/bin/python main.py             # read and publish
 ./venv/bin/python main.py --dry-run   # read and print, without publishing
+./venv/bin/python main.py --raw       # print raw hub child data, without publishing
 ./venv/bin/python main.py -c /path/to/config.json
 ```
 
@@ -157,7 +225,7 @@ Exit code: `0` if at least one device was published, `1` otherwise.
 | File                  | Purpose                                           |
 |-----------------------|---------------------------------------------------|
 | `main.py`             | orchestrates: reads all, publishes, sets exit code|
-| `reader.py`           | reads one plug (features + `get_emeter_data`)      |
+| `reader.py`           | reads one plug, or one hub and its child devices  |
 | `publisher.py`        | publishes the JSON payloads to the MQTT broker     |
 | `config.py`           | loads `config.json`, `.env` and credentials        |
 | `config.example.json` | configuration template                            |

@@ -17,6 +17,8 @@ import json
 import os
 import re
 import sys
+import unicodedata
+from collections import Counter
 from pathlib import Path
 
 DEFAULT_CONFIG_PATH = Path(__file__).with_name("config.json")
@@ -52,6 +54,25 @@ def slugify(name):
     slug = name.strip().lower()
     slug = re.sub(r"[^a-z0-9]+", "-", slug)
     return slug.strip("-") or "device"
+
+
+def child_topics(hub_topic, children):
+    """Topics for a hub's children: `<hub topic>/<child slug>`.
+
+    `children` is a list of (name, device_id). Names come from the Tapo app, so
+    accents are folded ("Térmico" -> "termico"), and children sharing a name
+    get the end of their device_id appended to stay apart.
+    """
+    slugs = [
+        slugify(unicodedata.normalize("NFKD", name)
+                .encode("ascii", "ignore").decode())
+        for name, _ in children
+    ]
+    count = Counter(slugs)
+    return [
+        f"{hub_topic}/{slug}" + (f"-{device_id[-6:].lower()}" if count[slug] > 1 else "")
+        for slug, (_, device_id) in zip(slugs, children)
+    ]
 
 
 def load_config(path=None):

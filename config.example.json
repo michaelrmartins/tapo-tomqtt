@@ -8,6 +8,7 @@
     "client_id": "tapo-tomqtt"
   },
   "devices": [
-    { "name": "Nobreak - Internet - P110", "host": "10.192.100.92" }
+    { "name": "Nobreak - Internet - P110", "host": "10.192.100.92" },
+    { "name": "Hub", "host": "10.192.100.93" }
   ]
 }
