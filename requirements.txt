@@ -1,2 +1,2 @@
-python-kasa>=0.7.0
+python-kasa>=0.10.0
 paho-mqtt>=2.0.0
