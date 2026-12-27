@@ -84,7 +84,7 @@ def main():
                         help="read and print payloads without publishing")
     parser.add_argument("--raw", action="store_true",
                         help="print what each hub reports about its child devices "
-                             "(ids redacted), without publishing")
+                             "(ids and keys redacted), without publishing")
     args = parser.parse_args()
 
     cfg = load_config(args.config)

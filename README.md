@@ -99,8 +99,8 @@ A child payload only has the keys that sensor reports:
 - Each run is a snapshot: a door opened and closed between two cron runs is not
   seen.
 
-To see what the hub itself reports for each child (ids redacted, nothing is
-published):
+To see what the hub itself reports for each child (ids and keys redacted, nothing
+is published):
 
 ```bash
 ./venv/bin/python main.py --raw

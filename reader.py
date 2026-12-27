@@ -53,6 +53,9 @@ RAW_REDACTED = {
     "hwId", "oem_id", "latitude", "longitude", "nickname", "alias", "region",
     "ssid", "ip", "dev_id",
 }
+# Secrets are matched by name fragment, so new firmware fields are caught too
+# (e.g. "master_key", sent by the H110).
+RAW_SECRET_PARTS = ("key", "token", "secret", "password", "passwd", "credential")
 
 
 def _feat(device, feature_id):
@@ -111,15 +114,24 @@ async def read_device(name, host, email, password):
         return await _plug_payload(device, name, host), []
 
 
+def _redact(value, key=""):
+    """Copy of the raw data with identifiers and secrets hidden, at any depth."""
+    if key in RAW_REDACTED or any(p in key.lower() for p in RAW_SECRET_PARTS):
+        return "**REDACTED**"
+    if isinstance(value, dict):
+        return {k: _redact(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact(v) for v in value]
+    return value
+
+
 async def read_raw_children(host, email, password):
-    """Return [(child_name, raw_info)] exactly as the hub reports each child."""
+    """Return [(child_name, raw_info)] as the hub reports each child, redacted."""
     async with _connected(host, email, password) as device:
         if device.device_type is not DeviceType.Hub:
             return []
         return [
-            (_child_name(child),
-             {k: "**REDACTED**" if k in RAW_REDACTED else v
-              for k, v in child.sys_info.items()})
+            (_child_name(child), _redact(child.sys_info))
             for child in device.children
         ]
 
